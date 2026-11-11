@@ -1,0 +1,54 @@
+@import '../../../../vendor/filament/filament/resources/css/theme.css';
+
+@source '../../../../app/Filament/**/*';
+@source '../../../../resources/views/filament/**/*';
+
+.portfolio-linear-loading {
+    position: fixed;
+    top: var(--topbar-height, 4rem);
+    right: 0;
+    left: var(--sidebar-width, 14rem);
+    z-index: 50;
+    height: 0.25rem;
+    overflow: hidden;
+    background-color: color-mix(in oklab, var(--primary-500) 20%, transparent);
+}
+
+.portfolio-linear-loading::after {
+    position: absolute;
+    inset-block: 0;
+    width: 35%;
+    content: '';
+    background-color: var(--primary-500);
+    animation: portfolio-linear-loading 1.1s ease-in-out infinite;
+}
+
+@keyframes portfolio-linear-loading {
+    from {
+        transform: translateX(-110%);
+    }
+
+    to {
+        transform: translateX(310%);
+    }
+}
+
+@media (max-width: 1023px) {
+    .portfolio-linear-loading {
+        left: 0;
+    }
+}
+
+@media (min-width: 1024px) {
+    .fi-main {
+        padding-inline: 1rem;
+    }
+
+    .only-overdue-filter {
+        display: flex;
+        height: 100%;
+        align-items: center;
+        justify-content: center;
+        transform: translateY(2rem);
+    }
+}
