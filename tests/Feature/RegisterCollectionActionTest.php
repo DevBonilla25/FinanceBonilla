@@ -88,6 +88,60 @@ class RegisterCollectionActionTest extends TestCase
         $this->assertSame(25.0, (float) $cutoff->actions()->sum('reported_amount'));
     }
 
+    public function test_partial_payments_are_isolated_between_different_cutoffs(): void
+    {
+        [, $firstCollector, $firstCutoff, $firstItem] = $this->cutoffWithItem();
+        [, $secondCollector, $secondCutoff, $secondItem] = $this->cutoffWithItem();
+        $firstCutoff->update(['total_amount' => 1000, 'overdue_amount' => 1000, 'pending_amount' => 1000]);
+        $firstItem->update(['balance_at_cutoff' => 1000, 'pending_amount' => 1000]);
+        $secondCutoff->update(['total_amount' => 1000, 'overdue_amount' => 1000, 'pending_amount' => 1000]);
+        $secondItem->update(['balance_at_cutoff' => 1000, 'pending_amount' => 1000]);
+
+        $firstAction = app(RegisterCollectionAction::class)->handle(
+            cutoff: $firstCutoff->fresh(),
+            item: null,
+            collector: $firstCollector,
+            channel: CollectionActionChannel::WhatsApp,
+            result: CollectionActionResult::PartialPayment,
+            managedAt: CarbonImmutable::parse('2026-11-20 20:50'),
+            notes: 'Primer abono.',
+            reportedAmount: 500,
+            paymentDetails: [
+                'payment_method' => CollectionPaymentMethod::Cash,
+                'application_mode' => 'automatic',
+            ],
+        );
+        $secondAction = app(RegisterCollectionAction::class)->handle(
+            cutoff: $secondCutoff->fresh(),
+            item: null,
+            collector: $secondCollector,
+            channel: CollectionActionChannel::WhatsApp,
+            result: CollectionActionResult::PartialPayment,
+            managedAt: CarbonImmutable::parse('2026-11-20 21:04'),
+            notes: 'Segundo abono.',
+            reportedAmount: 500,
+            paymentDetails: [
+                'payment_method' => CollectionPaymentMethod::Cash,
+                'application_mode' => 'automatic',
+            ],
+        );
+        $firstCollection = ReportedCollection::query()
+            ->where('collection_action_id', $firstAction->id)
+            ->sole();
+        $secondCollection = ReportedCollection::query()
+            ->where('collection_action_id', $secondAction->id)
+            ->sole();
+
+        $this->assertSame('500.00', $firstAction->reported_amount);
+        $this->assertSame('500.00', $secondAction->reported_amount);
+        $this->assertSame('500.00', $firstCollection->reported_amount);
+        $this->assertSame('500.00', $secondCollection->reported_amount);
+        $this->assertSame($firstCutoff->id, $firstCollection->portfolio_cutoff_id);
+        $this->assertSame($secondCutoff->id, $secondCollection->portfolio_cutoff_id);
+        $this->assertSame($firstItem->id, $firstCollection->allocations()->sole()->portfolio_cutoff_item_id);
+        $this->assertSame($secondItem->id, $secondCollection->allocations()->sole()->portfolio_cutoff_item_id);
+    }
+
     public function test_rejects_a_reported_amount_greater_than_the_cutoff_balance(): void
     {
         [, $collector, $cutoff, $item] = $this->cutoffWithItem();

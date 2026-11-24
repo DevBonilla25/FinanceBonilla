@@ -32,7 +32,7 @@ class DatabaseSeeder extends Seeder
             ['name' => 'Franklin Enriquez', 'password' => 'Fr@nkl1n'],
         );
 
-        $administrator->assignRole('super_admin');
+        $administrator->assignRole('administrador');
         User::query()->eachById(function (User $user) use ($primaryCompany, $secondaryCompany): void {
             $user->companies()->syncWithoutDetaching([
                 $primaryCompany->getKey(),

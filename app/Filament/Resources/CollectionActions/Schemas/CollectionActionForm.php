@@ -39,7 +39,7 @@ class CollectionActionForm
                 ])->required(),
                 DateTimePicker::make('managed_at')->label('Fecha de gestion')->default(now())->required(),
                 DateTimePicker::make('next_action_at')->label('Proximo seguimiento'),
-                TextInput::make('reported_amount')->label('Valor reportado')->numeric()->prefix('$'),
+                TextInput::make('reported_amount')->label('Valor reportado')->numeric()->type('text')->prefix('$'),
                 Textarea::make('notes')->label('Detalle de la gestion')->required()->columnSpanFull(),
             ]);
     }

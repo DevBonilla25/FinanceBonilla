@@ -3,12 +3,16 @@
 namespace Tests\Feature\Actions\Collections;
 
 use App\Actions\Collections\RegisterSupportedCollection;
+use App\Actions\Collections\ReplaceSupportedCollection;
 use App\Actions\Collections\TransitionSupportedCollection;
+use App\Enums\CollectionActionChannel;
+use App\Enums\CollectionActionResult;
 use App\Enums\CollectionPaymentMethod;
 use App\Enums\CollectionVerificationStatus;
 use App\Enums\DocumentType;
 use App\Enums\PaymentPromiseStatus;
 use App\Enums\PortfolioCutoffStatus;
+use App\Models\CollectionAction;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\PaymentPromise;
@@ -164,6 +168,73 @@ class SupportedCollectionWorkflowTest extends TestCase
         $this->assertSame('0.00', $cutoff->fresh()->pending_amount);
         $this->assertSame(PaymentPromiseStatus::Fulfilled, $promise->fresh()->status);
         $this->assertSame('TRX-001', $confirmed->reference);
+    }
+
+    public function test_supervisor_replaces_an_unconfirmed_collection_and_updates_the_operational_total(): void
+    {
+        $this->travelTo('2026-11-21 14:00:00');
+        [$collector, $supervisor, $cutoff, $item] = $this->workflowData();
+        $cutoff->update(['total_amount' => 1000, 'overdue_amount' => 1000, 'pending_amount' => 1000]);
+        $item->update(['original_amount' => 1000, 'balance_at_cutoff' => 1000, 'pending_amount' => 1000]);
+        $management = CollectionAction::query()->create([
+            'company_id' => $cutoff->company_id,
+            'customer_id' => $cutoff->customer_id,
+            'portfolio_cutoff_id' => $cutoff->id,
+            'collector_id' => $collector->id,
+            'channel' => CollectionActionChannel::WhatsApp,
+            'result' => CollectionActionResult::PartialPayment,
+            'notes' => 'Abono reportado.',
+            'managed_at' => '2026-11-20 20:50:00',
+            'reported_amount' => 496,
+        ]);
+        $original = app(RegisterSupportedCollection::class)->handle(
+            cutoff: $cutoff,
+            collector: $collector,
+            reportedAt: CarbonImmutable::parse('2026-11-20 20:50'),
+            reportedAmount: 496,
+            paymentMethod: CollectionPaymentMethod::Cash,
+            applicationMode: 'automatic',
+            collectionAction: $management,
+        );
+
+        $replacement = app(ReplaceSupportedCollection::class)->handle(
+            collection: $original,
+            supervisor: $supervisor,
+            correctedAmount: 500,
+            reason: 'Corrección autorizada por error de digitación.',
+        );
+
+        $this->assertSame(CollectionVerificationStatus::Replaced, $original->fresh()->verification_status);
+        $this->assertSame('496.00', $original->reported_amount);
+        $this->assertSame('500.00', $replacement->reported_amount);
+        $this->assertSame($original->id, $replacement->replacement_of_id);
+        $this->assertSame($collector->id, $replacement->collector_id);
+        $this->assertSame(500.0, (float) $cutoff->reportedCollections()->active()->sum('reported_amount'));
+        $this->assertSame('500.00', $item->fresh()->reported_collected_amount);
+        $this->assertSame('500.00', $management->fresh()->reported_amount);
+        $this->assertSame($supervisor->id, $original->events()->latest('id')->firstOrFail()->user_id);
+    }
+
+    public function test_collector_cannot_replace_a_supported_collection_without_reconciliation_permission(): void
+    {
+        [$collector, , $cutoff] = $this->workflowData();
+        $original = app(RegisterSupportedCollection::class)->handle(
+            cutoff: $cutoff,
+            collector: $collector,
+            reportedAt: CarbonImmutable::parse('2026-11-20 20:50'),
+            reportedAmount: 50,
+            paymentMethod: CollectionPaymentMethod::Cash,
+            applicationMode: 'automatic',
+        );
+
+        $this->expectExceptionMessage('El usuario no tiene permiso para corregir cobros.');
+
+        app(ReplaceSupportedCollection::class)->handle(
+            collection: $original,
+            supervisor: $collector,
+            correctedAmount: 60,
+            reason: 'Intento de corrección sin autorización.',
+        );
     }
 
     /** @return array{User, User, PortfolioCutoff, PortfolioCutoffItem} */

@@ -38,16 +38,23 @@ class RegisterSupportedCollection
         ?string $notes = null,
         ?ReportedCollection $replacementOf = null,
         ?CollectionAction $collectionAction = null,
+        ?User $authorizedBy = null,
     ): ReportedCollection {
-        if (! $collector->can('report_collections')) {
+        $actor = $authorizedBy ?? $collector;
+
+        if ($replacementOf === null && ! $collector->can('report_collections')) {
             throw new InvalidArgumentException('El usuario no tiene permiso para respaldar cobros.');
         }
 
-        if (! $collector->can('manage_companies') && ! $collector->companies()->whereKey($cutoff->company_id)->exists()) {
+        if ($replacementOf !== null && ! $actor->can('reconcile_collections')) {
+            throw new InvalidArgumentException('El usuario no tiene permiso para corregir cobros.');
+        }
+
+        if (! $actor->can('manage_companies') && ! $actor->companies()->whereKey($cutoff->company_id)->exists()) {
             throw new InvalidArgumentException('El usuario no tiene acceso a la empresa del corte.');
         }
 
-        if ($cutoff->assigned_to && $cutoff->assigned_to !== $collector->id && ! $collector->can('assign_cutoffs')) {
+        if ($replacementOf === null && $cutoff->assigned_to && $cutoff->assigned_to !== $collector->id && ! $collector->can('assign_cutoffs')) {
             throw new InvalidArgumentException('El corte pertenece a otro gestor.');
         }
 
@@ -97,12 +104,13 @@ class RegisterSupportedCollection
 
         if ($replacementOf && ($replacementOf->customer_id !== $cutoff->customer_id
             || $replacementOf->company_id !== $cutoff->company_id
-            || ! in_array($replacementOf->verification_status, [CollectionVerificationStatus::CheckReceived, CollectionVerificationStatus::CheckDeposited, CollectionVerificationStatus::CheckClearing, CollectionVerificationStatus::Rejected], true)
+            || (float) $replacementOf->confirmed_amount > 0
+            || ! in_array($replacementOf->verification_status, [CollectionVerificationStatus::Pending, CollectionVerificationStatus::CheckReceived, CollectionVerificationStatus::CheckDeposited, CollectionVerificationStatus::CheckClearing, CollectionVerificationStatus::NotFound, CollectionVerificationStatus::Rejected], true)
             || ReportedCollection::query()->where('replacement_of_id', $replacementOf->id)->exists())) {
             throw new InvalidArgumentException('El cobro reemplazado no es válido o ya fue reemplazado.');
         }
 
-        return DB::transaction(function () use ($cutoff, $collector, $reportedAt, $reportedAmount, $paymentMethod, $allocations, $reference, $bankName, $accountNumber, $checkNumber, $checkDueDate, $evidencePath, $notes, $replacementOf, $collectionAction): ReportedCollection {
+        return DB::transaction(function () use ($cutoff, $collector, $reportedAt, $reportedAmount, $paymentMethod, $allocations, $reference, $bankName, $accountNumber, $checkNumber, $checkDueDate, $evidencePath, $notes, $replacementOf, $collectionAction, $actor): ReportedCollection {
             $status = $paymentMethod === CollectionPaymentMethod::Check
                 ? CollectionVerificationStatus::CheckReceived
                 : CollectionVerificationStatus::Pending;
@@ -135,7 +143,7 @@ class RegisterSupportedCollection
             }
 
             $collection->events()->create([
-                'user_id' => $collector->id,
+                'user_id' => $actor->id,
                 'type' => ReportedCollectionEventType::Supported,
                 'new_status' => $status,
                 'notes' => $notes,
@@ -145,7 +153,7 @@ class RegisterSupportedCollection
                 $previousStatus = $replacementOf->verification_status;
                 $replacementOf->update(['verification_status' => CollectionVerificationStatus::Replaced]);
                 $replacementOf->events()->create([
-                    'user_id' => $collector->id,
+                    'user_id' => $actor->id,
                     'type' => ReportedCollectionEventType::Replaced,
                     'previous_status' => $previousStatus,
                     'new_status' => CollectionVerificationStatus::Replaced,

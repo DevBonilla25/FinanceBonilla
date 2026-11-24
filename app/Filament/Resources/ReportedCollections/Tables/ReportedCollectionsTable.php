@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ReportedCollections\Tables;
 
+use App\Actions\Collections\ReplaceSupportedCollection;
 use App\Actions\Collections\TransitionSupportedCollection;
 use App\Enums\CollectionVerificationStatus;
 use App\Models\ReportedCollection;
@@ -70,7 +71,7 @@ class ReportedCollectionsTable
                                 CollectionVerificationStatus::PartiallyConfirmed => ['confirmed' => 'Completar confirmación'],
                                 default => [],
                             })->live()->required(),
-                        TextInput::make('confirmed_amount')->label('Valor confirmado')->numeric()->prefix('$')->minValue(0.01)
+                        TextInput::make('confirmed_amount')->label('Valor confirmado')->numeric()->type('text')->prefix('$')->minValue(0.01)
                             ->visible(fn (Get $get): bool => in_array($get('target_status'), ['confirmed', 'partially_confirmed'], true))
                             ->required(fn (Get $get): bool => in_array($get('target_status'), ['confirmed', 'partially_confirmed'], true)),
                         TextInput::make('deposit_reference')
@@ -100,6 +101,48 @@ class ReportedCollectionsTable
                         );
 
                         Notification::make()->title('Cobro actualizado')->success()->send();
+                    }),
+                Action::make('correct')
+                    ->label('Corregir cobro')
+                    ->icon('heroicon-o-pencil-square')
+                    ->color('warning')
+                    ->visible(fn (ReportedCollection $record): bool => (auth()->user()?->can('reconcile_collections') ?? false)
+                        && (float) $record->confirmed_amount === 0.0
+                        && ! in_array($record->verification_status, [
+                            CollectionVerificationStatus::Confirmed,
+                            CollectionVerificationStatus::PartiallyConfirmed,
+                            CollectionVerificationStatus::Cancelled,
+                            CollectionVerificationStatus::Replaced,
+                        ], true))
+                    ->modalHeading('Corregir cobro reportado')
+                    ->modalDescription('El registro original quedará como reemplazado y se conservará en el historial de auditoría.')
+                    ->schema([
+                        TextInput::make('corrected_amount')
+                            ->label('Valor correcto')
+                            ->default(fn (ReportedCollection $record): string => $record->reported_amount)
+                            ->numeric()
+                            ->type('text')
+                            ->prefix('$')
+                            ->minValue(0.01)
+                            ->required(),
+                        Textarea::make('reason')
+                            ->label('Motivo de la corrección')
+                            ->required()
+                            ->minLength(10),
+                    ])
+                    ->action(function (ReportedCollection $record, array $data): void {
+                        app(ReplaceSupportedCollection::class)->handle(
+                            collection: $record,
+                            supervisor: auth()->user(),
+                            correctedAmount: (float) $data['corrected_amount'],
+                            reason: $data['reason'],
+                        );
+
+                        Notification::make()
+                            ->title('Cobro corregido')
+                            ->body('El registro anterior fue reemplazado y los totales del corte se actualizaron.')
+                            ->success()
+                            ->send();
                     }),
             ])
             ->defaultSort('reported_at', 'desc');

@@ -31,7 +31,7 @@ class ReportedCollectionForm
                     ->label('Aplicar el pago a')
                     ->options([
                         'full_cutoff' => 'Todo el corte',
-                        'automatic' => 'DistribuciÃ³n automÃ¡tica por antigÃ¼edad',
+                        'automatic' => 'Distribución automática por antigüedad',
                         'selected' => 'Facturas seleccionadas',
                     ])
                     ->default('automatic')
@@ -48,7 +48,7 @@ class ReportedCollectionForm
                         }
                     })
                     ->required(),
-                TextInput::make('reported_amount')->label('Valor respaldado')->numeric()->prefix('$')->minValue(0.01)->required(),
+                TextInput::make('reported_amount')->label('Valor respaldado')->numeric()->type('text')->prefix('$')->minValue(0.01)->required(),
                 Select::make('payment_method')->label('Forma de pago')->options([
                     'transfer' => 'Transferencia', 'deposit' => 'Depósito', 'check' => 'Cheque',
                     'cash' => 'Efectivo', 'other' => 'Otro',
@@ -92,7 +92,7 @@ class ReportedCollectionForm
                         ])->all())
                     ->searchable()
                     ->preload()
-                    ->helperText('El sistema distribuirÃ¡ el valor entre las facturas seleccionadas, comenzando por la mÃ¡s antigua.')
+                    ->helperText('El sistema distribuirá el valor entre las facturas seleccionadas, comenzando por la más antigua.')
                     ->visible(fn (Get $get): bool => $get('application_mode') === 'selected')
                     ->required(fn (Get $get): bool => $get('application_mode') === 'selected')
                     ->columnSpanFull(),

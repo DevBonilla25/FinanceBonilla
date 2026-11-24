@@ -24,7 +24,7 @@ class PaymentPromiseForm
                     ->relationship('cutoff', 'number', fn ($query, $get) => $query->where('company_id', $get('company_id')))
                     ->searchable()->preload(),
                 DatePicker::make('promised_for')->label('Fecha prometida')->minDate(today())->required(),
-                TextInput::make('promised_amount')->label('Valor prometido')->numeric()->prefix('$')->minValue(0.01)->required(),
+                TextInput::make('promised_amount')->label('Valor prometido')->numeric()->type('text')->prefix('$')->minValue(0.01)->required(),
                 TextInput::make('expected_payment_method')->label('Forma de pago esperada')->maxLength(50),
                 Select::make('status')->label('Estado')->options([
                     'pending' => 'Pendiente', 'fulfilled' => 'Cumplida',

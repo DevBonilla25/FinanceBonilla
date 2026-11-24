@@ -95,7 +95,7 @@ class PortfolioCutoffResource extends Resource
                         TextEntry::make('overdue_amount')->label('Vencido')->money('USD'),
                         TextEntry::make('reported_total')
                             ->label('Cobro reportado')
-                            ->state(fn (PortfolioCutoff $record): float => (float) $record->actions()->sum('reported_amount'))
+                            ->state(fn (PortfolioCutoff $record): float => (float) $record->reportedCollections()->active()->sum('reported_amount'))
                             ->money('USD'),
                         TextEntry::make('confirmed_collected_amount')->label('Cobro confirmado')->money('USD'),
                         TextEntry::make('pending_amount')->label('Pendiente confirmado')->money('USD'),

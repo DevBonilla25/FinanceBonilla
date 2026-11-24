@@ -79,6 +79,7 @@ class ViewPortfolioCutoff extends ViewRecord
                         ->label('Valor reportado')
                         ->helperText(fn (): string => 'Disponible por reportar: $'.number_format($this->remainingReportableAmount(), 2))
                         ->numeric()
+                        ->type('text')
                         ->minValue(0.01)
                         ->maxValue(fn (): float => $this->remainingReportableAmount())
                         ->visible(fn (Get $get): bool => in_array($get('result'), ['payment_reported', 'partial_payment'], true))
@@ -150,6 +151,7 @@ class ViewPortfolioCutoff extends ViewRecord
                     TextInput::make('promised_amount')
                         ->label('Valor prometido')
                         ->numeric()
+                        ->type('text')
                         ->minValue(0.01)
                         ->maxValue(fn (): float => $this->remainingReportableAmount())
                         ->visible(fn (Get $get): bool => $get('result') === 'payment_promised')
@@ -227,7 +229,7 @@ class ViewPortfolioCutoff extends ViewRecord
 
     private function remainingReportableAmount(): float
     {
-        $reported = (float) $this->record->actions()->sum('reported_amount');
+        $reported = (float) $this->record->reportedCollections()->active()->sum('reported_amount');
 
         return max(0, (float) $this->record->pending_amount - $reported);
     }

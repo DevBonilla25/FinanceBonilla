@@ -75,7 +75,7 @@ class PaymentPromisesTable
                         TextInput::make('promised_amount')
                             ->label('Nuevo valor prometido')
                             ->default(fn (PaymentPromise $record): string => $record->promised_amount)
-                            ->numeric()->minValue(0.01)->prefix('$')->required(),
+                            ->numeric()->type('text')->minValue(0.01)->prefix('$')->required(),
                         TextInput::make('expected_payment_method')
                             ->label('Forma de pago esperada')
                             ->default(fn (PaymentPromise $record): ?string => $record->expected_payment_method)

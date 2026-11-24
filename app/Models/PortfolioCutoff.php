@@ -51,6 +51,11 @@ class PortfolioCutoff extends Model
         return $this->hasMany(PaymentPromise::class);
     }
 
+    public function reportedCollections(): HasMany
+    {
+        return $this->hasMany(ReportedCollection::class);
+    }
+
     protected function casts(): array
     {
         return [
